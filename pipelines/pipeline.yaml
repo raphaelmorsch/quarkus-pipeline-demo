@@ -1,0 +1,59 @@
+apiVersion: tekton.dev/v1beta1
+kind: Pipeline
+metadata:
+  name: new-pipeline
+  namespace: demo-pipeline
+spec:
+  workspaces:
+    - name: shared-workspace
+    - name: mavensettings
+  tasks:
+    - name: git-clone-1-14-0
+      taskRef:
+        kind: ClusterTask
+        name: git-clone-1-14-0
+      params:
+        - name: url
+          value: 'https://github.com/raphaelmorsch/quarkus-pipeline-demo.git'
+        - name: revision
+          value: main
+        - name: deleteExisting
+          value: 'true'
+      workspaces:
+        - name: output
+          workspace: shared-workspace
+
+    - name: maven-1-14-0
+      runAfter:
+        - git-clone-1-14-0
+      taskRef:
+        kind: ClusterTask
+        name: maven-1-14-0
+      params:
+        - name: GOALS
+          value:
+            - test
+        - name: CONTEXT_DIR
+          value: .
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+        - name: maven-settings
+          workspace: mavensettings
+
+    - name: s2i-java-1-14-0
+      runAfter:
+        - maven-1-14-0
+      taskRef:
+        kind: ClusterTask
+        name: s2i-java-1-14-0
+      params:
+        - name: IMAGE
+          value: 'image-registry.openshift-image-registry.svc:5000/demo-pipeline/quarkus-pipelines-demo:latest'
+        - name: PATH_CONTEXT
+          value: .
+        - name: TLSVERIFY
+          value: 'true'
+      workspaces:
+        - name: source
+          workspace: shared-workspace
